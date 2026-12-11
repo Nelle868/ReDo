@@ -10,11 +10,11 @@ An iOS and iPadOS study app built in SwiftUI.
 4. **Only then is the solution revealed.** Blank, unreadable or copied answers are marked invalid, and the solution stays hidden.
 
 It also has:
-- **A spaced schedule.** Correct answers double the wait before a problem comes back, and incorrect ones bring it back tomorrow.
-- **Mastery ranks:** Needs Work → Intermediate → Master, with red and green flags. Two correct answers move a problem up a rank; an incorrect one moves it down.
+- **A spaced schedule.** A correct answer doubles the wait before a problem comes back (at least 3 days), a partial one keeps the wait the same, and an incorrect one brings it back tomorrow. Invalid answers don't change the schedule.
+- **Mastery ranks:** Needs Work → Intermediate → Master. Two correct answers move a problem up a rank, and an incorrect one moves it down. At Needs Work, an incorrect adds a red flag instead, and the next correct only clears the flag. Master shows a green flag. Partial and invalid answers don't change the rank.
 - **A daily goal of 2 redos,** with a streak, a progress ring and a daily reminder.
 - **Browse and Stats.** Search and filter by category, or practice any problem early. Stats shows current and best streak, accuracy by category, weakest topics, and a 7-week activity heatmap.
-- **Accounts and cloud sync** (username, email, password). Each user gets 40 MB of photo storage. Redo photos are deleted right after grading.
+- **Accounts and cloud sync** (username, email, password). Each user gets 40 MB of photo storage. Redo photos are never saved or uploaded.
 - **Light and dark mode, iPad support** (multiple windows, drag and drop), and Dynamic Type.
 
 ## Tech stack
@@ -80,14 +80,14 @@ xcodebuild -scheme ReDo -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
 Swift Package Manager fetches the Supabase package automatically on the first build.
 
 ### Try it without an account
-Development builds have a **test profile** with example problems. It's stored only on the device and never synced. Open it from the sign-in screen ("Use test profile"), or switch to it anytime in **Settings → Profile**.
+Debug builds have a **test profile** with example problems. It's stored only on the device and never synced. Open it from the sign-in screen ("Use test profile"), or switch to it anytime in **Settings → Profile**.
 
 These launch arguments are useful in the simulator (**Product → Scheme → Edit Scheme → Run → Arguments**):
 
 | Argument | Effect |
 |---|---|
-| `-SkipAuth` | Opens straight into the test profile |
-| `-FakeGrader` | Grades with a fake grader instead of Gemini, so no API calls are used |
+| `-SkipAuth` | Opens straight into the test profile (debug builds only) |
+| `-FakeGrader` | Grades every answer *correct* with a fake grader instead of Gemini, so no API calls are used (works in any build) |
 
 ### Install on your own iPhone (free)
 1. **Xcode → Settings → Accounts**: add your Apple ID.
@@ -132,5 +132,5 @@ supabase/schema.sql    The complete backend setup
 
 - **AI grading** uses Gemini's free tier, about **20 grades per day per API key**, shared by everyone using that key. On the free tier, Google may use submitted content to improve its products. The app says so in Settings.
 - **Storage:** 40 MB of photos per user. Supabase's free plan has 1 GB, enough for about 25 users. Free projects pause after a week of inactivity.
-- **Photos:** problem and solution images are kept. Photos of your redo attempts are deleted right after grading and never uploaded.
+- **Photos:** problem and solution images are kept. Photos of your redo attempts are kept in memory only while you view the result, then discarded. They're never saved or uploaded; only the verdict, feedback and date are kept.
 - **Deleting your account** (Settings → Delete Account) permanently removes the account, all problems and photos, and the redo history.

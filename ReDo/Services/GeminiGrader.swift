@@ -13,12 +13,23 @@ enum GraderError: LocalizedError {
     }
 }
 
+/// A grader that sends the problem, solution and attempt to the Google Gemini API.
+///
+/// Each call to ``grade(problem:solution:attempt:)`` makes one `generateContent`
+/// request over `URLSession`, with temperature 0 and a JSON response schema that
+/// limits the verdict to the four ``Verdict`` values.
 struct GeminiGrader: Grading {
+    /// The Gemini model each request is sent to.
     // Set in section 5, step 3, from the live models list
     static let model = "gemini-3.8-flash"
 
+    /// The Gemini API key, sent in the `x-goog-api-key` header.
     let apiKey: String
 
+    /// Creates a grader using the `GEMINI_API_KEY` value in the app bundle's `Secrets.plist`.
+    ///
+    /// - Throws: ``GraderError/missingKey`` if `Secrets.plist` is missing, can't
+    ///   be read, or has no non-empty `GEMINI_API_KEY` string.
     nonisolated init() throws {
         guard let url = Bundle.main.url(forResource: "Secrets", withExtension: "plist"),
               let dict = NSDictionary(contentsOf: url),
@@ -27,6 +38,10 @@ struct GeminiGrader: Grading {
         self.apiKey = key
     }
 
+    /// The grading instructions sent as the first part of every request.
+    ///
+    /// It defines the four verdicts, including the rules for code, and asks for
+    /// 1–2 sentences of feedback that point to the first mistake.
     static let prompt = """
     You are grading someone's redo of a problem they previously got wrong. It could come from \
     anywhere: a class or exam, a coding practice site like LeetCode, interview prep, or self-study.
@@ -49,7 +64,18 @@ struct GeminiGrader: Grading {
     if you can). Do not restate the full solution.
     """
 
-    /// Request parts for one grading call (exposed for tests).
+    /// Builds the request parts for one grading call (exposed for tests).
+    ///
+    /// The parts are the ``prompt``, then for each of the problem, reference
+    /// solution and attempt: a `=== LABEL ===` text marker, the text if there is
+    /// any, and the image if there is one. Images are scaled with
+    /// ``shrink(_:maxWidth:maxPixels:)`` and base64-encoded as JPEG.
+    ///
+    /// - Parameters:
+    ///   - problem: The saved problem.
+    ///   - solution: The saved reference solution.
+    ///   - attempt: The user's attempt.
+    /// - Returns: The `parts` array for the request's `contents`.
     static func parts(problem: GradingContent, solution: GradingContent,
                       attempt: GradingContent) -> [[String: Any]] {
         var parts: [[String: Any]] = [["text": prompt]]
@@ -61,6 +87,19 @@ struct GeminiGrader: Grading {
         return parts
     }
 
+    /// Sends one grading request to Gemini and decodes the verdict.
+    ///
+    /// The request times out after 60 seconds.
+    ///
+    /// - Parameters:
+    ///   - problem: The saved problem.
+    ///   - solution: The saved reference solution.
+    ///   - attempt: The user's attempt.
+    /// - Returns: The verdict and feedback Gemini returned.
+    /// - Throws: ``GraderError/rateLimited`` for HTTP 429 or 503;
+    ///   ``GraderError/badResponse`` for any other non-200 status, a response
+    ///   that isn't HTTP, or no candidates; a `URLError` for network failures;
+    ///   or a `DecodingError` if the response or its JSON text doesn't decode.
     func grade(problem: GradingContent, solution: GradingContent,
                attempt: GradingContent) async throws -> GradeResult {
         let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(Self.model):generateContent")!
@@ -119,6 +158,17 @@ struct GeminiGrader: Grading {
                         "data": Self.shrink(data).base64EncodedString()]]
     }
 
+    /// Scales an image down and re-encodes it as JPEG at quality 0.7.
+    ///
+    /// The shorter side is limited to `maxWidth` and the total area to
+    /// `maxPixels`. Images are never scaled up.
+    ///
+    /// - Parameters:
+    ///   - data: The encoded image.
+    ///   - maxWidth: The largest allowed length of the shorter side, in pixels.
+    ///   - maxPixels: The largest allowed width × height.
+    /// - Returns: The JPEG data, or `data` unchanged if it can't be decoded as an
+    ///   image or encoded as JPEG.
     // Keeps uploads small to stay under free-tier token limits
     // Sized by the shorter side + an area cap so tall screenshots stay readable.
     static func shrink(_ data: Data, maxWidth: CGFloat = 1280, maxPixels: CGFloat = 4_000_000) -> Data {
